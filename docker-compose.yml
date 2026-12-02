@@ -1,0 +1,45 @@
+# Lenguare: MySQL 8.4 + API Spring Boot
+# Uso:  docker compose up --build
+# Credenciales de PRUEBA (entorno académico).
+services:
+  db:
+    image: mysql:8.4
+    container_name: lenguare-db
+    environment:
+      MYSQL_ROOT_PASSWORD: Root#Lenguare2026
+      TZ: America/Bogota
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    ports:
+      - "3307:3306"   # 3307 en el PC para no chocar con un MySQL local
+    volumes:
+      # Los .sql de /database se ejecutan en orden alfabético la PRIMERA vez
+      # que se crea el volumen (01_esquema, 02_objetos, 03_datos, 04_roles).
+      - ./database:/docker-entrypoint-initdb.d:ro
+      - lenguare-data:/var/lib/mysql
+    healthcheck:
+      # Usa TCP: durante la carga inicial MySQL no acepta TCP, así que el
+      # contenedor solo queda "healthy" cuando terminaron todos los scripts.
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -uapp_lenguare -p'App#Lenguare2026' -e 'SELECT 1 FROM lenguare.Palabra LIMIT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  api:
+    build: ./backend
+    container_name: lenguare-api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:mysql://db:3306/lenguare?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota&characterEncoding=UTF-8
+      DB_USER: app_lenguare
+      DB_PASSWORD: App#Lenguare2026
+    ports:
+      - "8080:8080"
+    restart: on-failure
+
+volumes:
+  lenguare-data:

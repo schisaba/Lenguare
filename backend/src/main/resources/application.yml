@@ -1,0 +1,30 @@
+server:
+  port: 8080
+  servlet:
+    session:
+      timeout: 2h
+      cookie:
+        name: LENGUARE_SESION
+        http-only: true
+        same-site: lax
+
+spring:
+  application:
+    name: lenguare-api
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/lenguare?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota&characterEncoding=UTF-8}
+    username: ${DB_USER:app_lenguare}
+    password: ${DB_PASSWORD:App#Lenguare2026}
+  jpa:
+    # La base la crean los scripts SQL; Hibernate no toca el esquema.
+    hibernate:
+      ddl-auto: none
+      naming:
+        # Respeta los nombres exactos de tablas/columnas (MySQL en Linux distingue mayúsculas).
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+    open-in-view: false
+    show-sql: false
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
