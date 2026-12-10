@@ -1,13 +1,16 @@
 package co.edu.unal.lenguare.web;
 
+import co.edu.unal.lenguare.dto.Dtos.LenguaRequest;
 import co.edu.unal.lenguare.dto.Dtos.RiesgoLenguaResponse;
 import co.edu.unal.lenguare.model.Lengua;
+import co.edu.unal.lenguare.model.Usuario;
 import co.edu.unal.lenguare.model.vista.VistaEstadoLengua;
 import co.edu.unal.lenguare.repository.LenguaRepository;
 import co.edu.unal.lenguare.repository.VistaEstadoLenguaRepository;
 import co.edu.unal.lenguare.service.BaseDatosService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -15,7 +18,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/lenguas")
 @Tag(name = "Lenguas")
-public class LenguaController extends CrudController<Lengua> {
+public class LenguaController extends LecturaController<Lengua> {
 
     private final VistaEstadoLenguaRepository vistaEstado;
     private final BaseDatosService bd;
@@ -24,16 +27,6 @@ public class LenguaController extends CrudController<Lengua> {
         super(repo, "Lengua");
         this.vistaEstado = vistaEstado;
         this.bd = bd;
-    }
-
-    @Override
-    protected Integer obtenerId(Lengua e) {
-        return e.getIdLengua();
-    }
-
-    @Override
-    protected void asignarId(Lengua e, Integer id) {
-        e.setIdLengua(id);
     }
 
     @Operation(summary = "Estado de todas las lenguas (vista vw_estado_lenguas). "
@@ -50,11 +43,15 @@ public class LenguaController extends CrudController<Lengua> {
     @GetMapping("/{id}/riesgo")
     public RiesgoLenguaResponse riesgo(@PathVariable Integer id) {
         Lengua l = obtener(id);
-        return new RiesgoLenguaResponse(
-                l.getIdLengua(),
-                l.getNombreLengua(),
-                l.getEstadoVitalidad(),
-                bd.nivelRiesgo(l.getEstadoVitalidad()),
-                bd.totalPalabrasLengua(id));
+        return new RiesgoLenguaResponse(l.getIdLengua(), l.getNombreLengua(), l.getEstadoVitalidad(),
+                bd.nivelRiesgo(l.getEstadoVitalidad()), bd.totalPalabrasLengua(id));
+    }
+
+    @Operation(summary = "Registra una lengua (sp_registrar_lengua; editor o admin)")
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public Lengua crear(@RequestBody LenguaRequest r,
+                        @RequestAttribute(name = SesionUsuario.USUARIO, required = false) Usuario u) {
+        return obtener(bd.registrarLengua(SesionUsuario.actor(u), r));
     }
 }

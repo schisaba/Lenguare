@@ -5,16 +5,16 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.sql.SQLException;
-import java.util.stream.Collectors;
 
 /**
- * Traduce los errores de MySQL a respuestas HTTP. Los SIGNAL SQLSTATE '45000'
- * de procedimientos y triggers llegan como 400 con el mensaje de la base.
+ * Traduce los errores de MySQL a respuestas HTTP. Los procedimientos y
+ * triggers lanzan SIGNAL SQLSTATE '45xxx'; los tres últimos dígitos son el
+ * código HTTP (45401 -> 401, 45403 -> 403, 45404 -> 404, 45409 -> 409) y
+ * 45000 es un dato inválido (400). El mensaje es el de la base de datos.
  */
 @RestControllerAdvice
 public class ManejadorErrores {
@@ -26,42 +26,27 @@ public class ManejadorErrores {
         return respuesta(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
-    @ExceptionHandler(ErrorNegocioException.class)
-    public ResponseEntity<ErrorResponse> negocio(ErrorNegocioException e) {
-        return respuesta(e.getStatus(), e.getMessage());
-    }
-
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> validacion(MethodArgumentNotValidException e) {
-        String detalle = e.getBindingResult().getFieldErrors().stream()
-                .map(f -> f.getField() + ": " + f.getDefaultMessage())
-                .collect(Collectors.joining("; "));
-        return respuesta(HttpStatus.BAD_REQUEST, detalle);
-    }
-
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> jsonInvalido(HttpMessageNotReadableException e) {
         return respuesta(HttpStatus.BAD_REQUEST, "El cuerpo JSON no es válido");
-    }
-
-    @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
-    public ResponseEntity<ErrorResponse> restriccion(jakarta.validation.ConstraintViolationException e) {
-        return respuesta(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> general(Exception e) {
         // Errores propios de Spring MVC (ruta inexistente, método no permitido, parámetro faltante...).
         if (e instanceof org.springframework.web.ErrorResponse er) {
-            HttpStatus status = HttpStatus.valueOf(er.getStatusCode().value());
-            return respuesta(status, e.getMessage());
+            return respuesta(HttpStatus.valueOf(er.getStatusCode().value()), e.getMessage());
         }
         SQLException sql = buscarSqlException(e);
-        if (sql != null) {
-            if ("45000".equals(sql.getSQLState()) || sql.getErrorCode() == ERROR_CHECK_CONSTRAINT) {
-                return respuesta(HttpStatus.BAD_REQUEST, sql.getMessage());
+        if (sql != null && sql.getSQLState() != null) {
+            String estado = sql.getSQLState();
+            if (estado.startsWith("45")) {
+                return respuesta(estadoDeSignal(estado), sql.getMessage());
             }
-            if (sql.getSQLState() != null && sql.getSQLState().startsWith("23")) {
+            if (estado.startsWith("22") || sql.getErrorCode() == ERROR_CHECK_CONSTRAINT) {
+                return respuesta(HttpStatus.BAD_REQUEST, "Dato inválido: " + sql.getMessage());
+            }
+            if (estado.startsWith("23")) {
                 return respuesta(HttpStatus.CONFLICT,
                         "Viola una restricción de integridad (registro duplicado o en uso): " + sql.getMessage());
             }
@@ -70,6 +55,12 @@ public class ManejadorErrores {
             return respuesta(HttpStatus.CONFLICT, "Viola una restricción de integridad");
         }
         return respuesta(HttpStatus.INTERNAL_SERVER_ERROR, e.getMessage());
+    }
+
+    /** 45401 -> 401, 45403 -> 403, ...; 45000 u otro valor -> 400. */
+    private static HttpStatus estadoDeSignal(String sqlState) {
+        HttpStatus status = HttpStatus.resolve(Integer.parseInt(sqlState.substring(2)));
+        return status != null && status.is4xxClientError() ? status : HttpStatus.BAD_REQUEST;
     }
 
     private static SQLException buscarSqlException(Throwable t) {

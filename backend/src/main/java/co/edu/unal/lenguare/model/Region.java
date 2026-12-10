@@ -1,29 +1,23 @@
 package co.edu.unal.lenguare.model;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import lombok.Getter;
-import lombok.Setter;
+import org.hibernate.annotations.Immutable;
 
+/** Tabla Region. Solo lectura: Java no escribe en tablas (ver 02_objetos.sql). */
 @Entity
+@Immutable
 @Table(name = "Region")
 @Getter
-@Setter
 public class Region {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_region")
     private Integer idRegion;
 
-    @NotBlank
-    @Size(max = 100)
-    @Column(name = "nombre_region", nullable = false)
+    @Column(name = "nombre_region")
     private String nombreRegion;
 
-    @NotBlank
-    @Size(max = 100)
-    @Column(name = "departamento", nullable = false)
+    @Column(name = "departamento")
     private String departamento;
 }

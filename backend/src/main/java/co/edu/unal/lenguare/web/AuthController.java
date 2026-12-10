@@ -6,64 +6,45 @@ import co.edu.unal.lenguare.dto.Dtos.SesionResponse;
 import co.edu.unal.lenguare.dto.Dtos.UsuarioSesion;
 import co.edu.unal.lenguare.model.Usuario;
 import co.edu.unal.lenguare.repository.UsuarioRepository;
+import co.edu.unal.lenguare.service.BaseDatosService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
-import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Locale;
-
-/** Registro, inicio y cierre de sesión de los usuarios de la web. */
+/**
+ * Registro, inicio y cierre de sesión. Validar los datos, cifrar la
+ * contraseña y comprobarla lo hace MySQL (sp_registrar_usuario y
+ * sp_iniciar_sesion); Java solo guarda el id en la cookie de sesión.
+ */
 @RestController
 @RequestMapping("/api/auth")
 @Tag(name = "Cuenta: registro e inicio de sesión")
 public class AuthController {
 
-    /** Hash de relleno: se compara igual cuando el correo no existe, para no revelar qué correos hay. */
-    private static final String HASH_RELLENO = "$2a$10$hn.ZXuW11fdOpckL8dXX8.W2X8Ny.zKCLBhwuxFZVa3rrz7LEp/5a";
-
     private final UsuarioRepository usuarios;
-    private final PasswordEncoder encoder;
+    private final BaseDatosService bd;
 
-    public AuthController(UsuarioRepository usuarios, PasswordEncoder encoder) {
+    public AuthController(UsuarioRepository usuarios, BaseDatosService bd) {
         this.usuarios = usuarios;
-        this.encoder = encoder;
+        this.bd = bd;
     }
 
-    @Operation(summary = "Crea una cuenta de lector e inicia sesión")
+    @Operation(summary = "Crea una cuenta de lector e inicia sesión (sp_registrar_usuario)")
     @PostMapping("/registro")
     @ResponseStatus(HttpStatus.CREATED)
-    public UsuarioSesion registro(@Valid @RequestBody RegistroUsuarioRequest r, HttpServletRequest req) {
-        String correo = normalizar(r.correo());
-        if (usuarios.existsByCorreo(correo)) {
-            throw new ErrorNegocioException(HttpStatus.CONFLICT, "Ya existe una cuenta con ese correo");
-        }
-        Usuario u = new Usuario();
-        u.setNombre(r.nombre().trim());
-        u.setCorreo(correo);
-        u.setClaveHash(encoder.encode(r.clave()));
-        u.setRol(Usuario.LECTOR);
-        Usuario guardado = usuarios.save(u);
-        // Se relee para traer la fecha que puso el trigger trg_usuario_bi.
-        Usuario completo = usuarios.findById(guardado.getIdUsuario()).orElseThrow();
-        iniciarSesion(req, completo);
-        return UsuarioSesion.de(completo);
+    public UsuarioSesion registro(@RequestBody RegistroUsuarioRequest r, HttpServletRequest req) {
+        Integer id = bd.registrarUsuario(null, r.nombre(), r.correo(), r.clave(), null);
+        return iniciarSesion(req, id);
     }
 
-    @Operation(summary = "Inicia sesión con correo y contraseña")
+    @Operation(summary = "Inicia sesión con correo y contraseña (sp_iniciar_sesion)")
     @PostMapping("/login")
-    public UsuarioSesion login(@Valid @RequestBody LoginRequest r, HttpServletRequest req) {
-        Usuario u = usuarios.findByCorreo(normalizar(r.correo())).orElse(null);
-        boolean valida = encoder.matches(r.clave(), u == null ? HASH_RELLENO : u.getClaveHash());
-        if (u == null || !valida) {
-            throw new ErrorNegocioException(HttpStatus.UNAUTHORIZED, "Correo o contraseña incorrectos");
-        }
-        iniciarSesion(req, u);
-        return UsuarioSesion.de(u);
+    public UsuarioSesion login(@RequestBody LoginRequest r, HttpServletRequest req) {
+        Integer id = bd.iniciarSesion(r.correo(), r.clave());
+        return iniciarSesion(req, id);
     }
 
     @Operation(summary = "Cierra la sesión")
@@ -78,20 +59,17 @@ public class AuthController {
 
     @Operation(summary = "Usuario con sesión iniciada (autenticado=false si es anónimo)")
     @GetMapping("/sesion")
-    public SesionResponse sesion(@RequestAttribute(name = ControlAcceso.USUARIO, required = false) Usuario u) {
+    public SesionResponse sesion(@RequestAttribute(name = SesionUsuario.USUARIO, required = false) Usuario u) {
         return u == null ? new SesionResponse(false, null) : new SesionResponse(true, UsuarioSesion.de(u));
     }
 
     /** Descarta la sesión anterior y crea una nueva (evita la fijación de sesión). */
-    private static void iniciarSesion(HttpServletRequest req, Usuario u) {
+    private UsuarioSesion iniciarSesion(HttpServletRequest req, Integer idUsuario) {
         HttpSession anterior = req.getSession(false);
         if (anterior != null) {
             anterior.invalidate();
         }
-        req.getSession(true).setAttribute(ControlAcceso.SESION_ID, u.getIdUsuario());
-    }
-
-    private static String normalizar(String correo) {
-        return correo.trim().toLowerCase(Locale.ROOT);
+        req.getSession(true).setAttribute(SesionUsuario.SESION_ID, idUsuario);
+        return UsuarioSesion.de(usuarios.findById(idUsuario).orElseThrow());
     }
 }

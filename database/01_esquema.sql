@@ -67,24 +67,31 @@ CREATE TABLE Categoria_gramatical (
     abreviatura      VARCHAR(20) NULL
 );
 
--- clave_hash: contraseña cifrada con BCrypt por el backend (nunca en texto plano).
--- rol: permisos dentro de la aplicación web.
+-- La contraseña nunca se guarda en texto plano. La cifra la propia base de
+-- datos (función fn_hash_clave): SHA-256 aplicado 1000 veces sobre la
+-- contraseña unida a una "sal" aleatoria distinta para cada usuario.
+--   clave_sal  : 16 bytes aleatorios en hexadecimal (32 caracteres).
+--   clave_hash : resultado SHA-256 en hexadecimal (64 caracteres).
+-- rol: permisos dentro de la aplicación web (los revisa sp_verificar_permiso).
 CREATE TABLE Usuario (
     id_usuario     INT AUTO_INCREMENT PRIMARY KEY,
     nombre         VARCHAR(100) NOT NULL,
     correo         VARCHAR(150) NOT NULL UNIQUE,
-    clave_hash     VARCHAR(100) NOT NULL,
+    clave_hash     CHAR(64)     NOT NULL,
+    clave_sal      CHAR(32)     NOT NULL,
     rol            VARCHAR(20)  NOT NULL DEFAULT 'lector',
     fecha_registro DATE NULL,
     CONSTRAINT chk_usuario_rol CHECK (rol IN ('lector', 'editor', 'admin'))
 );
 
+-- ON DELETE CASCADE: al eliminar un usuario se borra también su historial.
 CREATE TABLE Historial (
     id_consulta     INT AUTO_INCREMENT PRIMARY KEY,
     fecha_hora      DATETIME NOT NULL,
     termino_buscado VARCHAR(150) NOT NULL,
     id_usuario      INT NOT NULL,
     CONSTRAINT fk_historial_usuario FOREIGN KEY (id_usuario) REFERENCES Usuario(id_usuario)
+        ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- ---------------------------------------------------------------------

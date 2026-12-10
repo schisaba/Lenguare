@@ -10,7 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Controladores CRUD simples de las tablas de catálogo. */
+/** Consulta de las tablas de catálogo (solo lectura). */
 public final class CatalogoControllers {
 
     private CatalogoControllers() {
@@ -18,58 +18,28 @@ public final class CatalogoControllers {
 
     @RestController
     @RequestMapping("/api/regiones")
-    @Tag(name = "Regiones")
-    public static class RegionController extends CrudController<Region> {
+    @Tag(name = "Catálogos")
+    public static class RegionController extends LecturaController<Region> {
         public RegionController(RegionRepository repo) {
             super(repo, "Región");
-        }
-
-        @Override
-        protected Integer obtenerId(Region e) {
-            return e.getIdRegion();
-        }
-
-        @Override
-        protected void asignarId(Region e, Integer id) {
-            e.setIdRegion(id);
         }
     }
 
     @RestController
     @RequestMapping("/api/categorias")
-    @Tag(name = "Categorías gramaticales")
-    public static class CategoriaController extends CrudController<CategoriaGramatical> {
+    @Tag(name = "Catálogos")
+    public static class CategoriaController extends LecturaController<CategoriaGramatical> {
         public CategoriaController(CategoriaGramaticalRepository repo) {
             super(repo, "Categoría gramatical");
-        }
-
-        @Override
-        protected Integer obtenerId(CategoriaGramatical e) {
-            return e.getIdCategoria();
-        }
-
-        @Override
-        protected void asignarId(CategoriaGramatical e, Integer id) {
-            e.setIdCategoria(id);
         }
     }
 
     @RestController
     @RequestMapping("/api/datos-culturales")
-    @Tag(name = "Datos culturales")
-    public static class DatoCulturalController extends CrudController<DatoCultural> {
+    @Tag(name = "Catálogos")
+    public static class DatoCulturalController extends LecturaController<DatoCultural> {
         public DatoCulturalController(DatoCulturalRepository repo) {
             super(repo, "Dato cultural");
-        }
-
-        @Override
-        protected Integer obtenerId(DatoCultural e) {
-            return e.getIdDato();
-        }
-
-        @Override
-        protected void asignarId(DatoCultural e, Integer id) {
-            e.setIdDato(id);
         }
     }
 }

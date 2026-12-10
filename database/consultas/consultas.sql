@@ -165,12 +165,17 @@ SELECT p.escrito, t.traduccion, t.contexto_ejemplo,
  ORDER BY relevancia DESC;
 
 -- ---------------------------------------------------------------------
--- Pruebas de los objetos
+-- Pruebas de los objetos (ver también database/consultas/demo_objetos.sql)
+-- El primer parámetro de los procedimientos que cambian datos es el id
+-- del usuario de la web que hace la acción (1 = admin, 2 = editor,
+-- 4 = lector, NULL = sin sesión).
 -- ---------------------------------------------------------------------
 -- SELECT * FROM vw_estado_lenguas ORDER BY estado_vitalidad;
 -- SELECT * FROM vw_pueblos_territorio;
 -- SELECT * FROM vw_ranking_busquedas ORDER BY total_consultas DESC;
 -- CALL sp_buscar_palabra('agua');
+-- CALL sp_traducir('el sol y la luna', NULL, 'es');
 -- CALL sp_registrar_busqueda(4, 'tierra', @id, @n); SELECT @id, @n;
--- CALL sp_registrar_palabra('sua', 1, 1, 'sol', NULL, @x);  -- error: duplicada (ROLLBACK)
--- CALL sp_registrar_pueblo('Prueba', NULL, -5, 50, 1, 1, @x); -- error CHECK (ROLLBACK)
+-- CALL sp_registrar_palabra(2, 'sua', 1, 1, 'sol', NULL, @x);   -- error 45409: duplicada (ROLLBACK)
+-- CALL sp_registrar_palabra(4, 'nueva', 1, 1, 'algo', NULL, @x); -- error 45403: un lector no edita
+-- CALL sp_registrar_pueblo(2, 'Prueba', NULL, -5, 50, 1, 1, @x); -- error CHECK (ROLLBACK)

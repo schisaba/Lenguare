@@ -1,0 +1,273 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2040" height="1010" viewBox="0 0 2040 1010" font-family="'Segoe UI', Arial, sans-serif">
+  <title>Lenguare · Modelo entidad-relación</title>
+  <defs>
+    <style>
+      .t-nombre { font-size: 15px; font-weight: 600; }
+      .col { font-size: 13px; fill: #2b2724; }
+      .col-pk { font-weight: 700; }
+      .tipo { font-family: Consolas, 'Courier New', monospace; font-size: 11px; fill: #7a736b; text-anchor: end; }
+      .insignia { font-size: 10px; font-weight: 700; text-anchor: middle; }
+      .rel { fill: none; stroke: #5b5650; stroke-width: 1.6; marker-start: url(#uno); marker-end: url(#muchos); }
+      .chip { font-size: 10.5px; font-weight: 700; text-anchor: middle; }
+      .leyenda { font-size: 13.5px; fill: #3b3631; }
+      .h2 { font-size: 17px; font-weight: 700; fill: #2b2724; }
+      .cifra { font-size: 30px; font-weight: 700; fill: #a24a26; }
+      .cifra-txt { font-size: 13.5px; fill: #5b5650; }
+    </style>
+    <marker id="uno" viewBox="0 0 24 20" refX="24" refY="10" markerWidth="24" markerHeight="20"
+            orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M13 3V17M18 3V17" stroke="#5b5650" stroke-width="1.8" fill="none"/>
+    </marker>
+    <marker id="muchos" viewBox="0 0 26 20" refX="26" refY="10" markerWidth="26" markerHeight="20"
+            orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M26 2L12 10L26 18M12 10H26" stroke="#5b5650" stroke-width="1.8" fill="none"/>
+      <circle cx="7" cy="10" r="3.6" fill="#fff" stroke="#5b5650" stroke-width="1.6"/>
+    </marker>
+
+    <!-- Insignias de llave -->
+    <g id="pk"><rect x="-15" y="-9" width="30" height="18" rx="4" fill="#f2c94c"/><text class="insignia" y="3.6" fill="#5a4300">PK</text></g>
+    <g id="fk"><rect x="-15" y="-9" width="30" height="18" rx="4" fill="#cfd9e6"/><text class="insignia" y="3.6" fill="#29425f">FK</text></g>
+    <g id="uq"><rect x="-15" y="-9" width="30" height="18" rx="4" fill="#e5def2"/><text class="insignia" y="3.6" fill="#4b3c78">UQ</text></g>
+  </defs>
+
+  <rect width="2040" height="1010" fill="#fcfbf8"/>
+
+  <!-- Título -->
+  <text x="30" y="68" font-size="36" font-weight="700"><tspan fill="#a24a26">Lenguare</tspan><tspan fill="#2b2724"> · Modelo entidad-relación</tspan></text>
+  <text x="30" y="102" font-size="16" fill="#6b645d">Base de datos de lenguas indígenas de Colombia · MySQL 8.4 · 14 tablas: 9 entidades y 5 tablas puente que resuelven las relaciones muchos a muchos (N:M)</text>
+
+  <!-- ============================ RELACIONES ============================ -->
+  <!-- Region 1 - N Ubicacion -->
+  <path class="rel" d="M310 205H370"/>
+  <!-- Pueblo 1 - N Ubicacion -->
+  <path class="rel" d="M710 205H680V231H650"/>
+  <!-- Pueblo 1 - N Curiosidades -->
+  <path class="rel" d="M990 205H1050"/>
+  <!-- Datos_culturales 1 - N Curiosidades -->
+  <path class="rel" d="M1390 205H1360V231H1330"/>
+  <!-- Lengua 1 - N Pueblo_indigena -->
+  <path class="rel" d="M850 430V352"/>
+  <!-- Lengua 1 - N Lengua_Palabra -->
+  <path class="rel" d="M990 485H1050"/>
+  <!-- Palabra 1 - N Lengua_Palabra -->
+  <path class="rel" d="M1390 485H1360V511H1330"/>
+  <!-- Palabra 1 - N Palabra_Cate -->
+  <path class="rel" d="M1670 485H1730"/>
+  <!-- Categoria 1 - N Palabra_Cate -->
+  <path class="rel" d="M1870 274V430"/>
+  <!-- Palabra 1 - N Consulta -->
+  <path class="rel" d="M1500 528V680"/>
+  <!-- Palabra 1 - N Traduccion -->
+  <path class="rel" d="M1670 511H1700V813H1730"/>
+  <!-- Historial 1 - N Consulta -->
+  <path class="rel" d="M1330 735H1360V761H1390"/>
+  <!-- Usuario 1 - N Historial -->
+  <path class="rel" d="M990 735H1020V813H1050"/>
+
+  <!-- Verbos de las relaciones -->
+  <g font-size="12" font-style="italic" fill="#8a8178">
+    <text x="862" y="396">habla</text>
+    <text x="1512" y="610">aparece en</text>
+    <text x="1712" y="610">se traduce</text>
+  </g>
+
+  <!-- ============================== TABLAS ============================== -->
+
+  <!-- Region -->
+  <g transform="translate(30,150)">
+    <rect width="280" height="124" rx="8" fill="#fff" stroke="#d9d4cc"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#2f6b57"/>
+    <text class="t-nombre" x="14" y="25" fill="#fff">Region</text>
+    <use href="#pk" x="27" y="55"/><text class="col col-pk" x="52" y="59.5">id_region</text><text class="tipo" x="268" y="59">INT</text>
+    <text class="col" x="52" y="85.5">nombre_region</text><text class="tipo" x="268" y="85">VARCHAR(100)</text>
+    <text class="col" x="52" y="111.5">departamento</text><text class="tipo" x="268" y="111">VARCHAR(100)</text>
+  </g>
+
+  <!-- Ubicacion (puente) -->
+  <g transform="translate(370,150)">
+    <rect width="280" height="98" rx="8" fill="#fff" stroke="#2f6b57" stroke-dasharray="6 4"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#dcebe4"/>
+    <text class="t-nombre" x="14" y="25" fill="#2f6b57">Ubicacion</text>
+    <rect x="226" y="10" width="42" height="18" rx="9" fill="#2f6b57"/><text class="chip" x="247" y="23" fill="#fff">N:M</text>
+    <use href="#pk" x="27" y="55"/><use href="#fk" x="61" y="55"/><text class="col col-pk" x="86" y="59.5">id_region</text><text class="tipo" x="268" y="59">INT</text>
+    <use href="#pk" x="27" y="81"/><use href="#fk" x="61" y="81"/><text class="col col-pk" x="86" y="85.5">id_pueblo</text><text class="tipo" x="268" y="85">INT</text>
+  </g>
+
+  <!-- Pueblo_indigena -->
+  <g transform="translate(710,150)">
+    <rect width="280" height="202" rx="8" fill="#fff" stroke="#d9d4cc"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#2f6b57"/>
+    <text class="t-nombre" x="14" y="25" fill="#fff">Pueblo_indigena</text>
+    <use href="#pk" x="27" y="55"/><text class="col col-pk" x="52" y="59.5">id_pueblo</text><text class="tipo" x="268" y="59">INT</text>
+    <text class="col" x="52" y="85.5">nombre_pueblo</text><text class="tipo" x="268" y="85">VARCHAR(100)</text>
+    <text class="col" x="52" y="111.5">autodenominacion</text><text class="tipo" x="268" y="111">VARCHAR(100)</text>
+    <text class="col" x="52" y="137.5">poblacion_estimada</text><text class="tipo" x="268" y="137">INT</text>
+    <text class="col" x="52" y="163.5">estado_vitalidad</text><text class="tipo" x="268" y="163">INT 0–100</text>
+    <use href="#fk" x="27" y="185"/><text class="col" x="52" y="189.5">id_lengua</text><text class="tipo" x="268" y="189">INT</text>
+  </g>
+
+  <!-- Curiosidades (puente) -->
+  <g transform="translate(1050,150)">
+    <rect width="280" height="98" rx="8" fill="#fff" stroke="#2f6b57" stroke-dasharray="6 4"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#dcebe4"/>
+    <text class="t-nombre" x="14" y="25" fill="#2f6b57">Curiosidades</text>
+    <rect x="226" y="10" width="42" height="18" rx="9" fill="#2f6b57"/><text class="chip" x="247" y="23" fill="#fff">N:M</text>
+    <use href="#pk" x="27" y="55"/><use href="#fk" x="61" y="55"/><text class="col col-pk" x="86" y="59.5">id_pueblo</text><text class="tipo" x="268" y="59">INT</text>
+    <use href="#pk" x="27" y="81"/><use href="#fk" x="61" y="81"/><text class="col col-pk" x="86" y="85.5">id_dato</text><text class="tipo" x="268" y="85">INT</text>
+  </g>
+
+  <!-- Datos_culturales -->
+  <g transform="translate(1390,150)">
+    <rect width="280" height="124" rx="8" fill="#fff" stroke="#d9d4cc"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#2f6b57"/>
+    <text class="t-nombre" x="14" y="25" fill="#fff">Datos_culturales</text>
+    <use href="#pk" x="27" y="55"/><text class="col col-pk" x="52" y="59.5">id_dato</text><text class="tipo" x="268" y="59">INT</text>
+    <text class="col" x="52" y="85.5">tipo_dato</text><text class="tipo" x="268" y="85">VARCHAR(100)</text>
+    <text class="col" x="52" y="111.5">descripcion</text><text class="tipo" x="268" y="111">VARCHAR(500)</text>
+  </g>
+
+  <!-- Categoria_gramatical -->
+  <g transform="translate(1730,150)">
+    <rect width="280" height="124" rx="8" fill="#fff" stroke="#d9d4cc"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#a24a26"/>
+    <text class="t-nombre" x="14" y="25" fill="#fff">Categoria_gramatical</text>
+    <use href="#pk" x="27" y="55"/><text class="col col-pk" x="52" y="59.5">id_categoria</text><text class="tipo" x="268" y="59">INT</text>
+    <text class="col" x="52" y="85.5">nombre_categoria</text><text class="tipo" x="268" y="85">VARCHAR(100)</text>
+    <text class="col" x="52" y="111.5">abreviatura</text><text class="tipo" x="268" y="111">VARCHAR(20)</text>
+  </g>
+
+  <!-- Lengua -->
+  <g transform="translate(710,430)">
+    <rect width="280" height="150" rx="8" fill="#fff" stroke="#d9d4cc"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#a24a26"/>
+    <text class="t-nombre" x="14" y="25" fill="#fff">Lengua</text>
+    <use href="#pk" x="27" y="55"/><text class="col col-pk" x="52" y="59.5">id_lengua</text><text class="tipo" x="268" y="59">INT</text>
+    <use href="#uq" x="27" y="81"/><text class="col" x="52" y="85.5">nombre_lengua</text><text class="tipo" x="268" y="85">VARCHAR(100)</text>
+    <text class="col" x="52" y="111.5">familia_linguistica</text><text class="tipo" x="268" y="111">VARCHAR(100)</text>
+    <text class="col" x="52" y="137.5">estado_vitalidad</text><text class="tipo" x="268" y="137">INT 0–100</text>
+  </g>
+
+  <!-- Lengua_Palabra (puente) -->
+  <g transform="translate(1050,430)">
+    <rect width="280" height="98" rx="8" fill="#fff" stroke="#a24a26" stroke-dasharray="6 4"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#f3e0d6"/>
+    <text class="t-nombre" x="14" y="25" fill="#a24a26">Lengua_Palabra</text>
+    <rect x="226" y="10" width="42" height="18" rx="9" fill="#a24a26"/><text class="chip" x="247" y="23" fill="#fff">N:M</text>
+    <use href="#pk" x="27" y="55"/><use href="#fk" x="61" y="55"/><text class="col col-pk" x="86" y="59.5">id_lengua</text><text class="tipo" x="268" y="59">INT</text>
+    <use href="#pk" x="27" y="81"/><use href="#fk" x="61" y="81"/><text class="col col-pk" x="86" y="85.5">id_palabra</text><text class="tipo" x="268" y="85">INT</text>
+  </g>
+
+  <!-- Palabra -->
+  <g transform="translate(1390,430)">
+    <rect width="280" height="98" rx="8" fill="#fff" stroke="#d9d4cc"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#a24a26"/>
+    <text class="t-nombre" x="14" y="25" fill="#fff">Palabra</text>
+    <use href="#pk" x="27" y="55"/><text class="col col-pk" x="52" y="59.5">id_palabra</text><text class="tipo" x="268" y="59">INT</text>
+    <text class="col" x="52" y="85.5">escrito</text><text class="tipo" x="268" y="85">VARCHAR(100)</text>
+  </g>
+
+  <!-- Palabra_Cate (puente) -->
+  <g transform="translate(1730,430)">
+    <rect width="280" height="98" rx="8" fill="#fff" stroke="#a24a26" stroke-dasharray="6 4"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#f3e0d6"/>
+    <text class="t-nombre" x="14" y="25" fill="#a24a26">Palabra_Cate</text>
+    <rect x="226" y="10" width="42" height="18" rx="9" fill="#a24a26"/><text class="chip" x="247" y="23" fill="#fff">N:M</text>
+    <use href="#pk" x="27" y="55"/><use href="#fk" x="61" y="55"/><text class="col col-pk" x="86" y="59.5">id_palabra</text><text class="tipo" x="268" y="59">INT</text>
+    <use href="#pk" x="27" y="81"/><use href="#fk" x="61" y="81"/><text class="col col-pk" x="86" y="85.5">id_categoria</text><text class="tipo" x="268" y="85">INT</text>
+  </g>
+
+  <!-- Usuario -->
+  <g transform="translate(710,680)">
+    <rect width="280" height="228" rx="8" fill="#fff" stroke="#d9d4cc"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#34557a"/>
+    <text class="t-nombre" x="14" y="25" fill="#fff">Usuario</text>
+    <use href="#pk" x="27" y="55"/><text class="col col-pk" x="52" y="59.5">id_usuario</text><text class="tipo" x="268" y="59">INT</text>
+    <text class="col" x="52" y="85.5">nombre</text><text class="tipo" x="268" y="85">VARCHAR(100)</text>
+    <use href="#uq" x="27" y="107"/><text class="col" x="52" y="111.5">correo</text><text class="tipo" x="268" y="111">VARCHAR(150)</text>
+    <text class="col" x="52" y="137.5">clave_hash</text><text class="tipo" x="268" y="137">CHAR(64)</text>
+    <text class="col" x="52" y="163.5">clave_sal</text><text class="tipo" x="268" y="163">CHAR(32)</text>
+    <text class="col" x="52" y="189.5">rol</text><text class="tipo" x="268" y="189">lector|editor|admin</text>
+    <text class="col" x="52" y="215.5">fecha_registro</text><text class="tipo" x="268" y="215">DATE</text>
+  </g>
+
+  <!-- Historial -->
+  <g transform="translate(1050,680)">
+    <rect width="280" height="150" rx="8" fill="#fff" stroke="#d9d4cc"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#34557a"/>
+    <text class="t-nombre" x="14" y="25" fill="#fff">Historial</text>
+    <use href="#pk" x="27" y="55"/><text class="col col-pk" x="52" y="59.5">id_consulta</text><text class="tipo" x="268" y="59">INT</text>
+    <text class="col" x="52" y="85.5">fecha_hora</text><text class="tipo" x="268" y="85">DATETIME</text>
+    <text class="col" x="52" y="111.5">termino_buscado</text><text class="tipo" x="268" y="111">VARCHAR(150)</text>
+    <use href="#fk" x="27" y="133"/><text class="col" x="52" y="137.5">id_usuario</text><text class="tipo" x="268" y="137">INT</text>
+  </g>
+
+  <!-- Consulta (puente) -->
+  <g transform="translate(1390,680)">
+    <rect width="280" height="98" rx="8" fill="#fff" stroke="#34557a" stroke-dasharray="6 4"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#dde6f0"/>
+    <text class="t-nombre" x="14" y="25" fill="#34557a">Consulta</text>
+    <rect x="226" y="10" width="42" height="18" rx="9" fill="#34557a"/><text class="chip" x="247" y="23" fill="#fff">N:M</text>
+    <use href="#pk" x="27" y="55"/><use href="#fk" x="61" y="55"/><text class="col col-pk" x="86" y="59.5">id_palabra</text><text class="tipo" x="268" y="59">INT</text>
+    <use href="#pk" x="27" y="81"/><use href="#fk" x="61" y="81"/><text class="col col-pk" x="86" y="85.5">id_consulta</text><text class="tipo" x="268" y="85">INT</text>
+  </g>
+
+  <!-- Traduccion -->
+  <g transform="translate(1730,680)">
+    <rect width="280" height="150" rx="8" fill="#fff" stroke="#d9d4cc"/>
+    <path d="M0 8a8 8 0 0 1 8-8h264a8 8 0 0 1 8 8v30H0z" fill="#a24a26"/>
+    <text class="t-nombre" x="14" y="25" fill="#fff">Traduccion</text>
+    <use href="#pk" x="27" y="55"/><text class="col col-pk" x="52" y="59.5">id_traduccion</text><text class="tipo" x="268" y="59">INT</text>
+    <text class="col" x="52" y="85.5">traduccion</text><text class="tipo" x="268" y="85">VARCHAR(255)</text>
+    <text class="col" x="52" y="111.5">contexto_ejemplo</text><text class="tipo" x="268" y="111">VARCHAR(255)</text>
+    <use href="#fk" x="27" y="133"/><text class="col" x="52" y="137.5">id_palabra</text><text class="tipo" x="268" y="137">INT</text>
+  </g>
+
+  <!-- ============================== LEYENDA ============================== -->
+  <g transform="translate(30,430)">
+    <rect width="620" height="230" rx="10" fill="#fff" stroke="#e3ddd3"/>
+    <text class="h2" x="20" y="34">Cómo leer el diagrama</text>
+
+    <use href="#pk" x="35" y="66"/><text class="leyenda" x="60" y="71">Llave primaria: identifica cada fila</text>
+    <use href="#fk" x="335" y="66"/><text class="leyenda" x="360" y="71">Llave foránea: apunta a otra tabla</text>
+
+    <use href="#uq" x="35" y="100"/><text class="leyenda" x="60" y="105">Valor único (no se repite)</text>
+    <rect x="320" y="91" width="30" height="18" rx="4" fill="#fff" stroke="#5b5650" stroke-dasharray="4 3"/>
+    <text class="leyenda" x="360" y="105">Tabla puente: relación muchos a muchos</text>
+
+    <path class="rel" d="M24 140H150"/>
+    <text class="leyenda" x="166" y="136">Relación 1 a N: «uno» en el lado de la barra doble,</text><text class="leyenda" x="166" y="154">«cero o muchos» en el lado de la pata de gallo</text>
+
+    <rect x="20" y="172" width="16" height="16" rx="3" fill="#2f6b57"/><text class="leyenda" x="44" y="185">Territorio y cultura</text>
+    <rect x="214" y="172" width="16" height="16" rx="3" fill="#a24a26"/><text class="leyenda" x="238" y="185">Lenguas y vocabulario</text>
+    <rect x="420" y="172" width="16" height="16" rx="3" fill="#34557a"/><text class="leyenda" x="444" y="185">Usuarios y búsquedas</text>
+    <text x="20" y="214" font-size="12.5" fill="#7a736b">Las traducciones son al español · cada pueblo habla una lengua · clave cifrada con SHA-256 + sal</text>
+  </g>
+
+  <g transform="translate(30,680)">
+    <rect width="620" height="228" rx="10" fill="#fff" stroke="#e3ddd3"/>
+    <text class="h2" x="20" y="34">Lógica dentro de MySQL</text>
+    <g transform="translate(20,52)">
+      <rect width="180" height="74" rx="8" fill="#f7f2ec"/><text class="cifra" x="16" y="40">7</text><text class="cifra-txt" x="16" y="62">vistas</text>
+    </g>
+    <g transform="translate(220,52)">
+      <rect width="180" height="74" rx="8" fill="#f7f2ec"/><text class="cifra" x="16" y="40">6</text><text class="cifra-txt" x="16" y="62">índices</text>
+    </g>
+    <g transform="translate(420,52)">
+      <rect width="180" height="74" rx="8" fill="#f7f2ec"/><text class="cifra" x="16" y="40">22</text><text class="cifra-txt" x="16" y="62">procedimientos</text>
+    </g>
+    <g transform="translate(20,138)">
+      <rect width="180" height="74" rx="8" fill="#f7f2ec"/><text class="cifra" x="16" y="40">6</text><text class="cifra-txt" x="16" y="62">funciones</text>
+    </g>
+    <g transform="translate(220,138)">
+      <rect width="180" height="74" rx="8" fill="#f7f2ec"/><text class="cifra" x="16" y="40">8</text><text class="cifra-txt" x="16" y="62">triggers</text>
+    </g>
+    <g transform="translate(420,138)">
+      <rect width="180" height="74" rx="8" fill="#f7f2ec"/><text class="cifra" x="16" y="40">4</text><text class="cifra-txt" x="16" y="62">roles de MySQL</text>
+    </g>
+  </g>
+
+  <!-- ============================== PIE ============================== -->
+  <line x1="30" y1="940" x2="2010" y2="940" stroke="#e3ddd3" stroke-width="1.5"/>
+  <text x="30" y="978" font-size="18" fill="#2b2724"><tspan font-weight="700">Integrantes:</tspan> Sebastian Chisaba Cruz · Jeronimo Pascuas Barroso · Ariadna Valentina Ramirez Santeliz</text>
+  <text x="2010" y="978" font-size="16" fill="#6b645d" text-anchor="end">Bases de Datos · Universidad Nacional de Colombia · 2026-II</text>
+</svg>

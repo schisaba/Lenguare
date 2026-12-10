@@ -1,77 +1,58 @@
 package co.edu.unal.lenguare.web;
 
-import co.edu.unal.lenguare.dto.Dtos.TasaExitoResponse;
-import co.edu.unal.lenguare.model.Historial;
+import co.edu.unal.lenguare.dto.Dtos.UsuarioRequest;
 import co.edu.unal.lenguare.model.Usuario;
-import co.edu.unal.lenguare.repository.HistorialRepository;
 import co.edu.unal.lenguare.repository.UsuarioRepository;
 import co.edu.unal.lenguare.service.BaseDatosService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/** Administración de usuarios (solo rol admin, ver ControlAcceso). */
+/** Administración de cuentas. Que solo un admin pueda usarla lo revisa MySQL. */
 @RestController
 @RequestMapping("/api/usuarios")
 @Tag(name = "Usuarios (admin)")
-public class UsuarioController extends CrudController<Usuario> {
+public class UsuarioController {
 
-    private final HistorialRepository historial;
+    private final UsuarioRepository usuarios;
     private final BaseDatosService bd;
-    private final PasswordEncoder encoder;
 
-    public UsuarioController(UsuarioRepository repo, HistorialRepository historial, BaseDatosService bd,
-                             PasswordEncoder encoder) {
-        super(repo, "Usuario");
-        this.historial = historial;
+    public UsuarioController(UsuarioRepository usuarios, BaseDatosService bd) {
+        this.usuarios = usuarios;
         this.bd = bd;
-        this.encoder = encoder;
     }
 
-    @Override
-    protected Integer obtenerId(Usuario e) {
-        return e.getIdUsuario();
+    @Operation(summary = "Lista las cuentas sin contraseñas (sp_listar_usuarios; solo admin)")
+    @GetMapping
+    public List<Usuario> listar(@RequestAttribute(name = SesionUsuario.USUARIO, required = false) Usuario u) {
+        return bd.listarUsuarios(SesionUsuario.actor(u));
     }
 
-    @Override
-    protected void asignarId(Usuario e, Integer id) {
-        e.setIdUsuario(id);
+    @Operation(summary = "Crea una cuenta con cualquier rol (sp_registrar_usuario; solo admin para editor/admin)")
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public Usuario crear(@RequestBody UsuarioRequest r,
+                         @RequestAttribute(name = SesionUsuario.USUARIO, required = false) Usuario u) {
+        Integer id = bd.registrarUsuario(SesionUsuario.actor(u), r.nombre(), r.correo(), r.clave(), r.rol());
+        return usuarios.findById(id).orElseThrow();
     }
 
-    /** Cifra la clave nueva; al actualizar sin clave conserva la anterior y la fecha de registro. */
-    @Override
-    protected void prepararParaGuardar(Usuario u, Integer idExistente) {
-        Usuario anterior = idExistente == null ? null : obtener(idExistente);
-        if (u.getClave() != null && !u.getClave().isBlank()) {
-            u.setClaveHash(encoder.encode(u.getClave()));
-        } else if (anterior != null) {
-            u.setClaveHash(anterior.getClaveHash());
-        } else {
-            throw new ErrorNegocioException(HttpStatus.BAD_REQUEST, "clave: es obligatoria al crear un usuario");
-        }
-        if (u.getRol() == null) {
-            u.setRol(Usuario.LECTOR);
-        }
-        if (u.getFechaRegistro() == null && anterior != null) {
-            u.setFechaRegistro(anterior.getFechaRegistro());
-        }
+    @Operation(summary = "Cambia nombre, correo, rol o contraseña de una cuenta (sp_actualizar_usuario; solo admin)")
+    @PutMapping("/{id}")
+    public Usuario actualizar(@PathVariable Integer id, @RequestBody UsuarioRequest r,
+                              @RequestAttribute(name = SesionUsuario.USUARIO, required = false) Usuario u) {
+        bd.actualizarUsuario(SesionUsuario.actor(u), id, r);
+        return usuarios.findById(id).orElseThrow();
     }
 
-    @Operation(summary = "Historial de búsquedas de un usuario, de la más reciente a la más antigua")
-    @GetMapping("/{id}/historial")
-    public List<Historial> historial(@PathVariable Integer id) {
-        obtener(id);
-        return historial.findByUsuarioIdUsuarioOrderByFechaHoraDesc(id);
-    }
-
-    @Operation(summary = "Porcentaje de búsquedas con resultado (función fn_tasa_exito_usuario)")
-    @GetMapping("/{id}/tasa-exito")
-    public TasaExitoResponse tasaExito(@PathVariable Integer id) {
-        obtener(id);
-        return new TasaExitoResponse(id, bd.tasaExitoUsuario(id));
+    @Operation(summary = "Elimina una cuenta y su historial (sp_eliminar_usuario; solo admin)")
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminar(@PathVariable Integer id,
+                         @RequestAttribute(name = SesionUsuario.USUARIO, required = false) Usuario u) {
+        bd.eliminarUsuario(SesionUsuario.actor(u), id);
     }
 }

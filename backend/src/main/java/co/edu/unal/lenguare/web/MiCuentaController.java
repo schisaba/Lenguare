@@ -1,11 +1,8 @@
 package co.edu.unal.lenguare.web;
 
+import co.edu.unal.lenguare.dto.Dtos.HistorialItem;
 import co.edu.unal.lenguare.dto.Dtos.ResumenCuenta;
-import co.edu.unal.lenguare.dto.Dtos.UsuarioSesion;
-import co.edu.unal.lenguare.model.Historial;
-import co.edu.unal.lenguare.model.Palabra;
 import co.edu.unal.lenguare.model.Usuario;
-import co.edu.unal.lenguare.repository.HistorialRepository;
 import co.edu.unal.lenguare.service.BaseDatosService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,31 +19,21 @@ import java.util.List;
 @Tag(name = "Cuenta: mis datos")
 public class MiCuentaController {
 
-    private final HistorialRepository historial;
     private final BaseDatosService bd;
 
-    public MiCuentaController(HistorialRepository historial, BaseDatosService bd) {
-        this.historial = historial;
+    public MiCuentaController(BaseDatosService bd) {
         this.bd = bd;
     }
 
-    @Operation(summary = "Mis búsquedas, de la más reciente a la más antigua")
+    @Operation(summary = "Mis búsquedas, de la más reciente a la más antigua (sp_historial_usuario)")
     @GetMapping("/historial")
-    public List<Historial> historial(@RequestAttribute(ControlAcceso.USUARIO) Usuario u) {
-        return historial.findByUsuarioIdUsuarioOrderByFechaHoraDesc(u.getIdUsuario());
+    public List<HistorialItem> historial(@RequestAttribute(name = SesionUsuario.USUARIO, required = false) Usuario u) {
+        return bd.historialUsuario(SesionUsuario.actor(u));
     }
 
-    @Operation(summary = "Resumen de mi cuenta y tasa de éxito (fn_tasa_exito_usuario)")
+    @Operation(summary = "Resumen de mi cuenta y tasa de éxito (sp_resumen_usuario + vw_resumen_usuarios)")
     @GetMapping("/resumen")
-    public ResumenCuenta resumen(@RequestAttribute(ControlAcceso.USUARIO) Usuario u) {
-        List<Historial> h = historial.findByUsuarioIdUsuarioOrderByFechaHoraDesc(u.getIdUsuario());
-        long conResultado = h.stream().filter(x -> !x.getPalabrasEncontradas().isEmpty()).count();
-        long distintas = h.stream()
-                .flatMap(x -> x.getPalabrasEncontradas().stream())
-                .map(Palabra::getIdPalabra)
-                .distinct()
-                .count();
-        return new ResumenCuenta(UsuarioSesion.de(u), h.size(), conResultado, distintas,
-                bd.tasaExitoUsuario(u.getIdUsuario()));
+    public ResumenCuenta resumen(@RequestAttribute(name = SesionUsuario.USUARIO, required = false) Usuario u) {
+        return bd.resumenUsuario(SesionUsuario.actor(u));
     }
 }

@@ -1,29 +1,23 @@
 package co.edu.unal.lenguare.model;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import lombok.Getter;
-import lombok.Setter;
+import org.hibernate.annotations.Immutable;
 
+/** Tabla Datos_culturales (solo lectura; se crean con sp_asociar_dato_cultural). */
 @Entity
+@Immutable
 @Table(name = "Datos_culturales")
 @Getter
-@Setter
 public class DatoCultural {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_dato")
     private Integer idDato;
 
-    @NotBlank
-    @Size(max = 100)
-    @Column(name = "tipo_dato", nullable = false)
+    @Column(name = "tipo_dato")
     private String tipoDato;
 
-    @NotBlank
-    @Size(max = 500)
-    @Column(name = "descripcion", nullable = false)
+    @Column(name = "descripcion")
     private String descripcion;
 }

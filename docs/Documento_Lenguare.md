@@ -3,6 +3,10 @@
 **Proyecto final de Bases de Datos, Universidad Nacional de Colombia, semestre 2026-II**
 Profesor: David Julián Bustos Cortés
 
+**Integrantes:** Sebastian Chisaba Cruz, Jeronimo Pascuas Barroso y Ariadna Valentina Ramirez Santeliz
+
+Repositorio: https://github.com/schisaba/Lenguare
+
 ---
 
 ## 1. Introducción
@@ -11,7 +15,15 @@ Colombia tiene más de 65 lenguas nativas. Varias están en riesgo, y el muisca,
 
 **Lenguare** propone una base de datos relacional que reúne ese conocimiento en un solo lugar: palabras, traducciones al español, categorías gramaticales, pueblos indígenas, territorios y rasgos culturales. También registra las búsquedas de los usuarios para saber qué vocabulario interesa y cuál falta documentar.
 
-El sistema se implementa en MySQL 8.4. La lógica de negocio vive en la base de datos: vistas, procedimientos almacenados con transacciones, funciones y triggers. Una API REST en Java con Spring Boot y Spring Data JPA (Hibernate) expone esas operaciones por HTTP.
+El sistema se implementa en MySQL 8.4 y **toda la lógica del programa vive en la base de datos**:
+- los permisos de cada usuario;
+- el cifrado y la verificación de contraseñas;
+- la validación y limpieza de los datos;
+- las altas que tocan varias tablas, con transacciones;
+- el traductor;
+- el historial de búsquedas.
+
+Para eso usa 7 vistas, 6 índices, 22 procedimientos almacenados, 6 funciones, 8 triggers y 4 roles. Una API REST en Java con Spring Boot y Spring Data JPA (Hibernate) solo recibe las peticiones HTTP, recuerda quién inició sesión y llama a esos objetos.
 
 Sobre la API funciona un **sitio web de diccionario virtual**. Tiene buscador, diccionario A–Z por lengua, fichas de palabra, traductor español ↔ lengua, páginas de lenguas y pueblos, y cuentas de usuario con inicio de sesión. Su diseño se inspiró en diccionarios en línea de lenguas indígenas como Living Dictionaries y el Gran Diccionario Náhuatl. Todo se ejecuta en contenedores Docker.
 
@@ -34,7 +46,7 @@ Una plataforma educativa quiere ofrecer un diccionario de lenguas indígenas col
 4. Un **dato cultural** describe una costumbre y puede ser compartido por varios pueblos (N:M, tabla `Curiosidades`). Por ejemplo, el Carnaval del Perdón es compartido por los pueblos kamëntšá e inga.
 5. Una **palabra** pertenece a una o más lenguas (N:M, `Lengua_Palabra`) y a una o más **categorías gramaticales** (N:M, `Palabra_Cate`).
 6. Toda palabra tiene al menos una **traducción al español**, con un contexto o ejemplo de uso opcional. Una palabra puede tener varias traducciones: *sua* (muisca) significa "sol" y "día".
-7. Un **usuario** se identifica por un correo único y entra al sitio con una contraseña, guardada solo como hash BCrypt. Tiene un rol en la aplicación:
+7. Un **usuario** se identifica por un correo único y entra al sitio con una contraseña. La base guarda solo un hash SHA-256 con sal, nunca la contraseña. Siempre debe existir al menos un administrador. Cada usuario tiene un rol en la aplicación:
    - **lector:** busca, traduce y consulta su historial;
    - **editor:** además agrega y corrige contenido;
    - **admin:** además borra y administra usuarios.
@@ -68,13 +80,16 @@ Los usuarios y su historial de búsquedas son ficticios.
 - Las tablas puente no tienen `AUTO_INCREMENT`: usan llave primaria compuesta y `ON DELETE CASCADE`.
 - `Historial.fecha_hora` es `DATETIME` para conservar la hora exacta.
 - `Usuario.correo` y `Lengua.nombre_lengua` son `UNIQUE`.
-- `Usuario.clave_hash` guarda el hash BCrypt de la contraseña, nunca la contraseña. `Usuario.rol` se valida con `CHECK (rol IN ('lector', 'editor', 'admin'))`.
+- `Usuario.clave_hash` (`CHAR(64)`) guarda el hash de la contraseña y `Usuario.clave_sal` (`CHAR(32)`) una sal aleatoria distinta por usuario. Los calcula la función `fn_hash_clave` dentro de MySQL. `Usuario.rol` se valida con `CHECK (rol IN ('lector', 'editor', 'admin'))`.
+- Borrar un usuario borra su historial (`ON DELETE CASCADE` en `Historial`).
 - Cada traducción guarda **un solo significado** por fila, de modo que la búsqueda exacta por significado funcione.
 - La base usa `utf8mb4` con la intercalación `utf8mb4_0900_ai_ci`: buscar "maiz" encuentra "maíz", y se pueden guardar caracteres como ʉ, ꞌ o ɕ.
 
 ## 3. Modelo relacional
 
-El diagrama EER se genera en MySQL Workbench con **Database → Reverse Engineer** sobre el esquema `lenguare`. A continuación está el mismo modelo en notación Mermaid.
+![Modelo entidad-relación de Lenguare](diagramas/modelo-er.png)
+
+El diagrama está en `docs/diagramas/modelo-er.svg` (y `.png`). También se puede generar en MySQL Workbench con **Database → Reverse Engineer** sobre el esquema `lenguare`. Este es el mismo modelo en notación Mermaid:
 
 ```mermaid
 erDiagram
@@ -135,7 +150,8 @@ erDiagram
         int id_usuario PK
         varchar nombre
         varchar correo UK
-        varchar clave_hash
+        char clave_hash
+        char clave_sal
         varchar rol
         date fecha_registro
     }
@@ -183,45 +199,68 @@ erDiagram
 
 ## 4. Matriz de perfiles (roles y permisos)
 
+Hay dos niveles de permisos, y los dos se controlan dentro de MySQL:
+
+- **Roles de MySQL:** quién se conecta a la base y qué puede hacer con cada objeto (`database/04_roles.sql`).
+- **Roles de la aplicación web** (`lector`, `editor`, `admin`, columna `Usuario.rol`): qué puede hacer cada persona en el sitio. Los revisa el procedimiento `sp_verificar_permiso` dentro de cada procedimiento que cambia datos.
+
+### 4.1 Roles de MySQL
+
 S = SELECT, I = INSERT, U = UPDATE, D = DELETE, E = EXECUTE, — = sin acceso.
 
-| Objeto | rol_admin | rol_editor | rol_consultor |
-|---|---|---|---|
-| Region, Lengua, Pueblo_indigena, Datos_culturales | S I U D | S I U | — |
-| Palabra, Traduccion, Categoria_gramatical | S I U D | S I U | — |
-| Ubicacion, Curiosidades, Lengua_Palabra, Palabra_Cate | S I U D | S I | — |
-| Usuario, Historial, Consulta | S I U D | — | — |
-| Vistas (`vw_*`) | S | S | S |
-| sp_registrar_palabra, sp_registrar_pueblo, sp_asociar_dato_cultural, sp_eliminar_palabra | E | E | — |
-| sp_buscar_palabra, sp_traducir | E | E | E |
-| sp_registrar_busqueda | E | — | E |
-| fn_nivel_riesgo | E | E | E |
-| fn_total_palabras_lengua | E | E | — |
-| fn_tasa_exito_usuario | E | — | — |
-| Crear/alterar tablas, vistas, rutinas, índices y triggers | Sí | — | — |
+| Objeto | rol_admin | rol_editor | rol_consultor | rol_aplicacion |
+|---|---|---|---|---|
+| Tablas de contenido: Region, Lengua, Pueblo_indigena, Datos_culturales, Palabra, Traduccion, Categoria_gramatical y sus tablas puente | S I U D | S | — | S |
+| Usuario, Historial, Consulta | S I U D | — | — | — |
+| `vw_diccionario`, `vw_estado_lenguas`, `vw_pueblos_territorio`, `vw_ranking_busquedas` | S | S | S | S |
+| `vw_usuarios` (usuarios sin contraseña) | S | — | — | S |
+| `vw_historial_detalle`, `vw_resumen_usuarios` | S | — | — | — |
+| Procedimientos de contenido: `sp_registrar_palabra`, `sp_actualizar_palabra`, `sp_agregar_traduccion`, `sp_registrar_lengua`, `sp_registrar_pueblo`, `sp_asociar_dato_cultural` | E | E | — | E |
+| Consulta pública: `sp_buscar_palabra`, `sp_equivalentes_palabra`, `sp_traducir` | E | E | E | E |
+| Cuenta: `sp_registrar_usuario`, `sp_iniciar_sesion`, `sp_registrar_busqueda`, `sp_resultados_busqueda`, `sp_historial_usuario`, `sp_resumen_usuario` | E | — | E | E |
+| Administración: `sp_eliminar_palabra`, `sp_listar_usuarios`, `sp_actualizar_usuario`, `sp_eliminar_usuario`, `sp_listar_busquedas` | E | — | — | E |
+| `fn_nivel_riesgo` | E | E | E | E |
+| `fn_total_palabras_lengua` | E | E | — | E |
+| Demás funciones | E | — | — | E |
+| Crear o alterar tablas, vistas, rutinas, índices y triggers | Sí | — | — | — |
 
 | Usuario MySQL | Rol | Quién es |
 |---|---|---|
-| admin_lenguare | rol_admin | Administrador de la base |
-| app_lenguare | rol_admin | Backend Spring Boot |
-| linguista_ana, linguista_jose | rol_editor | Lingüistas que documentan vocabulario |
-| consultor_web, consultor_invitado | rol_consultor | Acceso público de solo consulta |
+| `admin_lenguare` | rol_admin | Administrador de la base |
+| `app_lenguare` | rol_aplicacion | Backend Spring Boot |
+| `linguista_ana`, `linguista_jose` | rol_editor | Lingüistas que documentan vocabulario desde Workbench |
+| `consultor_web`, `consultor_invitado` | rol_consultor | Acceso público de solo consulta |
 
-El consultor no tiene permiso directo sobre `Historial`, pero puede registrar búsquedas porque `sp_registrar_busqueda` se ejecuta con los privilegios de su creador (`SQL SECURITY DEFINER`). Así, la única forma de escribir en el historial es a través del procedimiento, que valida los datos.
+Dos decisiones de seguridad importantes:
 
-### 4.1 Perfiles de la aplicación web
+- **El backend no puede escribir en ninguna tabla.** `rol_aplicacion` solo tiene `SELECT` sobre el contenido y `EXECUTE` sobre las rutinas. La única forma de cambiar datos es llamar a un procedimiento. Los procedimientos se ejecutan con los privilegios de quien los creó (`SQL SECURITY DEFINER`), validan los datos y revisan los permisos.
+- **El backend no puede leer las contraseñas.** No tiene permiso sobre la tabla `Usuario`: lee las cuentas a través de la vista `vw_usuarios`, que no incluye `clave_hash` ni `clave_sal`.
 
-Los roles de MySQL controlan las conexiones a la base. Las personas que usan el sitio tienen otro nivel de permisos: el rol de la aplicación, guardado en `Usuario.rol`. El backend lo revisa en cada petición con un interceptor (`ControlAcceso`) antes de llamar a la base:
+### 4.2 Perfiles de la aplicación web
 
-| Acción en el sitio / ruta | Anónimo | lector | editor | admin |
-|---|---|---|---|---|
-| Buscar, ver diccionario, fichas, lenguas, pueblos, traductor (`GET`) | Sí | Sí | Sí | Sí |
-| Crear cuenta, iniciar y cerrar sesión (`/api/auth/**`) | Sí | Sí | Sí | Sí |
-| Guardar búsquedas en el historial, ver mi cuenta (`POST /api/busquedas`, `/api/mi/**`) | — | Sí | Sí | Sí |
-| Agregar palabras, traducciones, pueblos y datos culturales (`POST`, `PUT`) | — | — | Sí | Sí |
-| Eliminar (`DELETE`), administrar usuarios, ver todo el historial | — | — | — | Sí |
+Cada procedimiento que cambia datos recibe como primer parámetro `p_actor`, el id del usuario de la web que hace la acción (`NULL` si no inició sesión). Lo primero que hace es `CALL sp_verificar_permiso(p_actor, nivel)`:
 
-Sin sesión, una ruta protegida responde `401`; sin el rol necesario, `403`. La sesión solo guarda el id del usuario, y el rol se relee de la base en cada petición, así que un cambio de rol se aplica de inmediato.
+| Acción en el sitio | Anónimo | lector | editor | admin | Nivel que pide la BD |
+|---|---|---|---|---|---|
+| Buscar, ver diccionario, fichas, lenguas, pueblos y traductor | Sí | Sí | Sí | Sí | ninguno |
+| Crear cuenta de lector, iniciar y cerrar sesión | Sí | Sí | Sí | Sí | ninguno |
+| Guardar búsquedas, ver mi historial y mi resumen | — | Sí | Sí | Sí | `sesion` |
+| Agregar y corregir palabras, traducciones, lenguas, pueblos y datos culturales | — | — | Sí | Sí | `editor` |
+| Eliminar palabras, administrar usuarios, ver todas las búsquedas | — | — | — | Sí | `admin` |
+
+La sesión del navegador solo guarda el id del usuario. El rol se lee de la base en cada llamada, así que un cambio de rol se aplica de inmediato.
+
+### 4.3 Códigos de error
+
+Los procedimientos y triggers detienen una operación con `SIGNAL SQLSTATE`. Los tres últimos dígitos del código coinciden con la respuesta HTTP que devuelve la API, y el mensaje que ve el usuario es el de la base de datos:
+
+| SQLSTATE | HTTP | Significado | Ejemplo |
+|---|---|---|---|
+| `45000` | 400 | Dato inválido | Contraseña de menos de 8 caracteres |
+| `45401` | 401 | Falta iniciar sesión o la contraseña es incorrecta | Agregar una palabra sin sesión |
+| `45403` | 403 | El rol no tiene permiso | Un lector intenta agregar una palabra |
+| `45404` | 404 | El registro no existe | Borrar una palabra que no existe |
+| `45409` | 409 | Conflicto con una regla de negocio | Palabra repetida; quitar el último administrador |
 
 ## 5. Consultas en álgebra relacional
 
@@ -290,76 +329,143 @@ El código completo está en `database/consultas/consultas.sql`. Resultados espe
 
 ## 7. Objetos de la base de datos
 
-Todos están en `database/02_objetos.sql`.
+Todos están en `database/02_objetos.sql`, ordenados así: índices, funciones, vistas, procedimientos y triggers. En total hay 7 vistas, 6 índices, 22 procedimientos, 6 funciones y 8 triggers.
 
 ### 7.1 Vistas
 
-| Vista | Para qué sirve |
-|---|---|
-| `vw_diccionario` | Una fila por traducción: palabra, lengua, familia, categorías y significado. Es la base del buscador. |
-| `vw_estado_lenguas` | Vitalidad, nivel de riesgo (función), total de palabras (función) y total de pueblos por lengua. |
-| `vw_pueblos_territorio` | Pueblo, lengua, riesgo y la lista de territorios donde habita (`GROUP_CONCAT`). |
-| `vw_ranking_busquedas` | Palabras más consultadas, cuántos usuarios distintos las buscaron y la última consulta. |
+| Vista | Para qué sirve | La usa |
+|---|---|---|
+| `vw_diccionario` | Una fila por traducción: palabra, lengua, familia, categorías (`GROUP_CONCAT`) y significado. Une 5 tablas. | Buscador, diccionario, ficha, traductor |
+| `vw_estado_lenguas` | Vitalidad, nivel de riesgo (`fn_nivel_riesgo`), total de palabras (`fn_total_palabras_lengua`) y total de pueblos por lengua. | Página de lenguas |
+| `vw_pueblos_territorio` | Pueblo, lengua, riesgo y la lista de territorios donde habita (`LEFT JOIN` + `GROUP_CONCAT`). | Página de pueblos |
+| `vw_ranking_busquedas` | Palabras más consultadas, cuántos usuarios distintos las buscaron y la última consulta. | `GET /api/busquedas/ranking` |
+| `vw_usuarios` | Las cuentas **sin** `clave_hash` ni `clave_sal`. Es lo único que el backend puede leer de `Usuario`. | Sesión, administración de usuarios |
+| `vw_historial_detalle` | Cada búsqueda con su usuario y las palabras que encontró (una fila por palabra). | `sp_historial_usuario`, `sp_listar_busquedas` |
+| `vw_resumen_usuarios` | Por usuario: total de búsquedas, búsquedas con resultado, palabras distintas encontradas y tasa de éxito. | Página "Mi cuenta" (`sp_resumen_usuario`) |
 
 ### 7.2 Índices
 
 | Índice | Tabla(columnas) | Justificación |
 |---|---|---|
-| `idx_palabra_escrito` | Palabra(escrito) | El trigger de historial, el buscador y la validación de duplicados filtran por la forma escrita. Sin índice, cada búsqueda recorre toda la tabla. |
-| `idx_traduccion_texto` | Traduccion(traduccion) | La consulta más común es "¿cómo se dice X?", que filtra por el significado exacto. |
+| `idx_palabra_escrito` | Palabra(escrito) | El trigger de historial, el buscador, el traductor y la validación de duplicados filtran por la forma escrita. Sin índice, cada búsqueda recorre toda la tabla. |
+| `idx_traduccion_texto` | Traduccion(traduccion) | La consulta más común es "¿cómo se dice X?", que filtra por el significado exacto. La usan el traductor y el trigger de historial. |
 | `ft_traduccion_contexto` | Traduccion(traduccion, contexto_ejemplo), FULLTEXT | Permite buscar palabras sueltas dentro de los ejemplos de uso con `MATCH ... AGAINST`. Un `LIKE '%x%'` no puede aprovechar un índice B-Tree. |
 | `idx_historial_usuario_fecha` | Historial(id_usuario, fecha_hora) | El historial de un usuario se pide filtrado por usuario y ordenado por fecha. El índice compuesto resuelve ambas cosas sin ordenar en memoria. |
 | `idx_lengua_vitalidad` | Lengua(estado_vitalidad) | Reportes de lenguas en riesgo por rango de vitalidad. |
+| `idx_usuario_rol` | Usuario(rol) | Los triggers que protegen al último administrador cuentan `WHERE rol = 'admin'` en cada cambio de usuario. |
 
-Las llaves foráneas ya tienen índice automático en InnoDB, por eso no se repiten.
+Las llaves primarias y foráneas ya tienen índice automático en InnoDB, por eso no se repiten. `EXPLAIN` muestra que se usan: por ejemplo, `EXPLAIN SELECT * FROM Palabra WHERE escrito = 'sua'` indica `key: idx_palabra_escrito`.
 
-### 7.3 Procedimientos almacenados
+### 7.3 Funciones
 
-| Procedimiento | Transacción | Qué hace |
+| Función | Retorna | Descripción |
 |---|---|---|
-| `sp_registrar_palabra` | Sí, con ROLLBACK | Inserta en `Palabra`, `Lengua_Palabra`, `Palabra_Cate` y `Traduccion`. Valida que existan la lengua y la categoría, y que la palabra no esté repetida en esa lengua (comparación binaria, porque en lenguas tonales una tilde cambia la palabra). |
-| `sp_registrar_pueblo` | Sí, con ROLLBACK | Inserta el pueblo y su primera región (`Ubicacion`). |
-| `sp_asociar_dato_cultural` | Sí, con ROLLBACK | Crea el dato cultural y lo vincula al pueblo (`Curiosidades`). |
-| `sp_registrar_busqueda` | Sí, con ROLLBACK | Guarda la búsqueda en `Historial`. Devuelve el id de la consulta y cuántas palabras se encontraron. |
-| `sp_eliminar_palabra` | Sí, con ROLLBACK | Borra las traducciones y la palabra. Los vínculos se borran por cascada. |
-| `sp_buscar_palabra` | No (solo lectura) | Búsqueda parcial por forma escrita o significado sobre `vw_diccionario`. |
-| `sp_traducir` | No (solo lectura) | Base del traductor. Busca un texto en una dirección: `'es'` (significado en español) o `'ind'` (forma escrita indígena), en una lengua o en todas. Primero intenta la coincidencia exacta; si no hay, busca por prefijo. |
+| `fn_nivel_riesgo(vitalidad)` | VARCHAR | Convierte el puntaje en una categoría inspirada en la UNESCO: Extinta (0), Críticamente en peligro (<20), Severamente en peligro (<40), En peligro (<60), Vulnerable (<80) o Segura. |
+| `fn_total_palabras_lengua(id_lengua)` | INT | Cuenta las palabras registradas de una lengua. |
+| `fn_tasa_exito_usuario(id_usuario)` | DECIMAL | Porcentaje de búsquedas del usuario que encontraron al menos una palabra. |
+| `fn_hash_clave(clave, sal)` | CHAR(64) | Cifra una contraseña: SHA-256 de (sal + clave) y luego 999 veces más sobre el resultado. |
+| `fn_tiene_permiso(id_usuario, nivel)` | 1 / 0 | Indica si el usuario tiene el nivel `sesion`, `editor` o `admin`. |
+| `fn_es_palabra_funcional(palabra)` | 1 / 0 | Indica si es un artículo, preposición o conjunción del español ("el", "de", "y"…). El traductor no las busca. |
 
-Todos los procedimientos de escritura usan este patrón:
+### 7.4 Procedimientos almacenados
+
+Los que cambian datos tienen transacción con `ROLLBACK`. Todos usan este patrón:
 
 ```sql
 DECLARE EXIT HANDLER FOR SQLEXCEPTION
 BEGIN
     ROLLBACK;
-    RESIGNAL;   -- el error llega al backend con su mensaje original
+    RESIGNAL;   -- el error llega al backend con su código y mensaje originales
 END;
+CALL sp_verificar_permiso(p_actor, 'editor');   -- 45401 / 45403
+-- validaciones con SIGNAL SQLSTATE '45000' / '45404' / '45409'
 START TRANSACTION;
-  -- validaciones con SIGNAL SQLSTATE '45000'
   -- inserciones en varias tablas
 COMMIT;
 ```
 
-### 7.4 Funciones
+**Seguridad y cuentas**
 
-| Función | Retorna | Descripción |
-|---|---|---|
-| `fn_nivel_riesgo(vitalidad)` | VARCHAR | Convierte el puntaje en una categoría: Extinta (0), Críticamente en peligro (<20), Severamente en peligro (<40), En peligro (<60), Vulnerable (<80) o Segura. |
-| `fn_total_palabras_lengua(id_lengua)` | INT | Cuenta las palabras registradas de una lengua. |
-| `fn_tasa_exito_usuario(id_usuario)` | DECIMAL | Porcentaje de búsquedas del usuario que encontraron al menos una palabra. |
+| Procedimiento | Transacción | Permiso | Qué hace |
+|---|---|---|---|
+| `sp_verificar_permiso` | — | — | Lanza 45401 si no hay sesión y 45403 si el rol no alcanza. Lo llaman los demás procedimientos. |
+| `sp_registrar_usuario` | Sí | Público para lectores; admin para otros roles | Valida nombre, correo y contraseña (8 a 72 caracteres), rechaza correos repetidos, genera una sal aleatoria y guarda el hash. |
+| `sp_iniciar_sesion` | — | Público | Compara el hash de la contraseña escrita con el guardado. Devuelve el id o 45401. Si el correo no existe igual calcula un hash, para que el tiempo de respuesta no delate qué correos están registrados. |
+| `sp_listar_usuarios` | — | admin | Lista las cuentas desde `vw_usuarios`. |
+| `sp_actualizar_usuario` | Sí | admin | Cambia nombre, correo, rol o contraseña. No deja que el administrador cambie su propio rol. |
+| `sp_eliminar_usuario` | Sí | admin | Borra la cuenta y su historial (cascada). No deja que el administrador se borre a sí mismo. |
+
+**Contenido**
+
+| Procedimiento | Transacción | Permiso | Qué hace |
+|---|---|---|---|
+| `sp_registrar_palabra` | Sí | editor | Inserta en `Palabra`, `Lengua_Palabra`, `Palabra_Cate` y `Traduccion`. Valida lengua, categoría y que la palabra no esté repetida en esa lengua (comparación binaria, porque en lenguas tonales una tilde cambia la palabra). |
+| `sp_actualizar_palabra` | Sí | editor | Corrige la forma escrita sin chocar con otra palabra igual de la misma lengua. |
+| `sp_agregar_traduccion` | Sí | editor | Agrega otro significado a una palabra; rechaza significados repetidos. |
+| `sp_eliminar_palabra` | Sí | admin | Borra las traducciones y la palabra. Los vínculos se borran por cascada. |
+| `sp_registrar_lengua` | Sí | editor | Crea una lengua con nombre único y vitalidad entre 0 y 100. |
+| `sp_registrar_pueblo` | Sí | editor | Inserta el pueblo y su primer territorio (`Ubicacion`). |
+| `sp_asociar_dato_cultural` | Sí | editor | Crea el dato cultural y lo vincula al pueblo (`Curiosidades`). |
+
+**Consultas, traductor e historial**
+
+| Procedimiento | Transacción | Permiso | Qué hace |
+|---|---|---|---|
+| `sp_buscar_palabra` | — | Público | Búsqueda parcial por forma escrita o significado. Primero las coincidencias exactas. |
+| `sp_equivalentes_palabra` | — | Público | Palabras de otras lenguas con el mismo significado (sección "La misma idea en otras lenguas" de la ficha). |
+| `sp_traducir` | — | Público | El traductor completo (ver 7.6). |
+| `sp_traducir_coincidencias` | — | Interno | Auxiliar de `sp_traducir`: copia a una tabla temporal las acepciones que coinciden. |
+| `sp_registrar_busqueda` | Sí | sesión | Guarda la búsqueda en `Historial`; el trigger llena `Consulta`. Devuelve el id y cuántas palabras encontró. |
+| `sp_resultados_busqueda` | — | sesión (dueño) | Acepciones de las palabras que encontró una búsqueda. Solo el dueño puede verlas. |
+| `sp_historial_usuario` | — | sesión | Historial propio, del más reciente al más antiguo. |
+| `sp_resumen_usuario` | — | sesión | Fila propia de `vw_resumen_usuarios`. |
+| `sp_listar_busquedas` | — | admin | Todas las búsquedas de todos los usuarios con su número de resultados. |
+
+**Requisito de transacciones:** 11 procedimientos tienen transacción con `ROLLBACK`. En la demostración se usan `sp_registrar_palabra` (4 tablas) y `sp_registrar_pueblo` (2 tablas).
 
 ### 7.5 Triggers
 
 | Trigger | Evento | Qué hace |
 |---|---|---|
-| `trg_usuario_bi` | BEFORE INSERT en Usuario | Quita espacios, pasa el correo a minúsculas, valida su formato y asigna `fecha_registro = CURDATE()` si viene vacía. |
-| `trg_usuario_bu` | BEFORE UPDATE en Usuario | Aplica la misma normalización y validación al editar. |
+| `trg_usuario_bi` | BEFORE INSERT en Usuario | Quita espacios, pasa el correo a minúsculas, rechaza nombres vacíos, valida el formato del correo y asigna `fecha_registro` si viene vacía. |
+| `trg_usuario_bu` | BEFORE UPDATE en Usuario | Misma normalización al editar y **no deja quitar el rol al último administrador**. |
+| `trg_usuario_bd` | BEFORE DELETE en Usuario | **No deja borrar al último administrador.** |
 | `trg_palabra_bi` | BEFORE INSERT en Palabra | Quita espacios y rechaza palabras vacías. |
-| `trg_historial_bi` | BEFORE INSERT en Historial | Normaliza el término, lo rechaza si está vacío y asigna la fecha actual si no viene. |
-| `trg_historial_ai` | AFTER INSERT en Historial | **Llena la tabla `Consulta`** con todas las palabras cuya forma escrita o traducción coincide con el término. Por ejemplo, buscar "sol" vincula 7 palabras de 7 lenguas. |
+| `trg_palabra_bu` | BEFORE UPDATE en Palabra | Lo mismo al corregir una palabra. |
+| `trg_traduccion_bi` | BEFORE INSERT en Traduccion | Quita espacios, guarda el ejemplo vacío como `NULL` y rechaza traducciones vacías. |
+| `trg_historial_bi` | BEFORE INSERT en Historial | Pasa el término a minúsculas sin espacios, lo rechaza si está vacío y asigna la fecha actual si no viene. |
+| `trg_historial_ai` | AFTER INSERT en Historial | **Llena la tabla `Consulta`** con todas las palabras cuya forma escrita o traducción coincide con el término. Buscar "sol" vincula 7 palabras de 7 lenguas. |
 
-**Cómo se llenan las tablas intermedias.** Nadie escribe a mano en `Lengua_Palabra`, `Palabra_Cate`, `Ubicacion`, `Curiosidades` ni `Consulta`. Las llenan los procedimientos y el trigger anteriores. Por eso `02_objetos.sql` se ejecuta antes que `03_datos.sql`.
+Las reglas de los triggers se cumplen aunque alguien escriba directamente en las tablas desde Workbench, sin pasar por la aplicación.
+
+### 7.6 El traductor dentro de MySQL
+
+`sp_traducir(texto, id_lengua, direccion)` traduce palabra por palabra. `direccion = 'es'` va del español a la lengua indígena y `'ind'` de la lengua al español; con `id_lengua = NULL` busca en todas.
+
+1. Divide el texto en palabras con `REGEXP_SUBSTR` (acepta tildes, ʉ, ë, apóstrofos y guiones; máximo 40 palabras) y las guarda en una tabla temporal.
+2. De izquierda a derecha, prueba frases de 3 y de 2 palabras (por ejemplo "uma kiwe" → "Madre Tierra").
+3. Si no hay frase, toma la palabra sola:
+   - en español, salta artículos y preposiciones (`fn_es_palabra_funcional`);
+   - busca la coincidencia exacta;
+   - en español, prueba el singular ("lunas" → "luna", "flores" → "flor");
+   - si tiene 4 letras o más, busca palabras que empiezan igual.
+4. Devuelve una fila por opción encontrada, agrupadas por `segmento`. El backend solo agrupa esas filas en JSON.
+
+### 7.7 Contraseñas
+
+- Al crear la cuenta, `sp_registrar_usuario` genera una sal aleatoria de 16 bytes (`RANDOM_BYTES`) y guarda `fn_hash_clave(clave, sal)`.
+- La sal hace que dos personas con la misma contraseña tengan hashes distintos.
+- Las 1000 vueltas de SHA-256 hacen más lento adivinar contraseñas por fuerza bruta.
+- Al iniciar sesión, `sp_iniciar_sesion` vuelve a calcular el hash con la sal guardada y lo compara. La contraseña nunca se guarda ni sale de la base.
+- Para un sistema real se usaría un algoritmo diseñado para contraseñas (bcrypt o Argon2), que MySQL no trae. La idea es la misma: sal y muchas vueltas.
+
+### 7.8 Cómo se llenan las tablas intermedias
+
+Nadie escribe a mano en `Lengua_Palabra`, `Palabra_Cate`, `Ubicacion`, `Curiosidades` ni `Consulta`. Las llenan los procedimientos y el trigger `trg_historial_ai`. Por eso `02_objetos.sql` se ejecuta antes que `03_datos.sql`: los datos de prueba se cargan con los mismos procedimientos que usa la aplicación.
 
 ## 8. Vistas arquitectónicas
+
+![Arquitectura de Lenguare](diagramas/arquitectura.png)
 
 ### 8.1 Vista de descomposición
 
@@ -367,27 +473,28 @@ COMMIT;
 flowchart TB
     S[Sistema Lenguare]
     S --> WEB[Sitio web]
-    S --> BD[Base de datos MySQL]
-    S --> API[Backend Spring Boot]
+    S --> BD[Base de datos MySQL: toda la lógica]
+    S --> API[Backend Spring Boot: capa delgada]
     S --> INF[Infraestructura Docker]
 
     WEB --> W1[index.html: estructura y navegación]
     WEB --> W2[css/estilos.css: diseño responsivo]
     WEB --> W3[js/app.js: páginas, rutas con # y llamadas a la API]
 
-    BD --> BD1[Esquema: 14 tablas]
-    BD --> BD2[Objetos: vistas, índices, SP, funciones, triggers]
-    BD --> BD3[Seguridad: roles y usuarios]
-    BD --> BD4[Datos de prueba]
+    BD --> BD1[01_esquema: 14 tablas]
+    BD --> BD2[02_objetos: 6 índices, 6 funciones, 7 vistas, 22 SP, 8 triggers]
+    BD --> BD3[03_datos: datos de prueba]
+    BD --> BD4[04_roles: 4 roles y 6 usuarios]
 
-    API --> A1[web: controladores REST, AuthController, ControlAcceso y manejo de errores]
-    API --> A2[service: BaseDatosService y TraductorService, llamada a SP y funciones]
-    API --> A3[repository: Spring Data JPA]
-    API --> A4[model: entidades JPA y entidades de vistas]
+    API --> A1[web: controladores REST, SesionUsuario y ManejadorErrores]
+    API --> A2[service: BaseDatosService, llamadas a SP y funciones]
+    API --> A3[repository: Spring Data JPA, solo lectura]
+    API --> A4[model: entidades JPA de tablas y vistas]
     API --> A5[dto: peticiones y respuestas]
 
     INF --> I1[Contenedor lenguare-db]
     INF --> I2[Contenedor lenguare-api]
+    INF --> I3[Volumen lenguare-data]
 ```
 
 ### 8.2 Vista de componentes y conectores
@@ -397,49 +504,70 @@ flowchart LR
     C[Navegador: sitio web, Swagger UI o Postman]
     subgraph api [Contenedor lenguare-api :8080]
         ST[Archivos estáticos del sitio]
-        CA[ControlAcceso: sesión y rol]
+        SU[SesionUsuario: quién hace la petición]
         CT[Controladores REST]
         SV[BaseDatosService]
-        RP[Repositorios JPA]
+        RP[Repositorios JPA de lectura]
+        ME[ManejadorErrores: 45xxx a HTTP]
         HB[Hibernate ORM + HikariCP]
     end
     subgraph db [Contenedor lenguare-db :3306]
-        T[(Tablas)]
-        V[Vistas]
         P[Procedimientos y funciones]
+        V[Vistas]
         TR[Triggers]
+        T[(Tablas)]
     end
     C -- HTTP: HTML, CSS, JS --> ST
-    C -- HTTP/JSON + cookie de sesión --> CA
-    CA --> CT
+    C -- HTTP/JSON + cookie de sesión --> SU
+    SU --> CT
     CT --> SV
     CT --> RP
-    SV -- StoredProcedureQuery / SQL nativo --> HB
-    RP -- JPQL / CRUD --> HB
-    HB -- JDBC, usuario app_lenguare --> T
+    CT -.errores.-> ME
+    SV -- StoredProcedureQuery --> HB
+    RP -- SELECT --> HB
+    HB -- JDBC, usuario app_lenguare --> P
     HB -- JDBC --> V
-    HB -- CALL / SELECT fn --> P
     P --> T
     V --> T
-    TR -. se disparan al insertar .-> T
+    TR -. se disparan al escribir .-> T
 ```
 
 **Conectores:**
 
-- Navegador ↔ sitio:
-  - El mismo servidor entrega `index.html`, la hoja de estilos y el JavaScript.
-  - La página cambia de sección con rutas `#/...` sin recargar.
-  - Los datos se piden a la API con `fetch`.
-- Navegador ↔ API:
-  - HTTP con cuerpos JSON.
-  - La sesión viaja en la cookie `LENGUARE_SESION` (`HttpOnly`, `SameSite=Lax`).
-  - Swagger UI documenta las rutas.
-- API ↔ MySQL: JDBC (MySQL Connector/J) a través de Hibernate y un pool de conexiones HikariCP, con el usuario `app_lenguare`.
-- Las operaciones simples (CRUD) usan repositorios JPA. Las que tocan varias tablas llaman procedimientos almacenados (`StoredProcedureQuery`). Los reportes leen vistas mapeadas como entidades de solo lectura (`@Immutable`).
+- Navegador ↔ sitio: el mismo servidor entrega `index.html`, la hoja de estilos y el JavaScript. La página cambia de sección con rutas `#/...` sin recargar y pide los datos con `fetch`.
+- Navegador ↔ API: HTTP con cuerpos JSON. La sesión viaja en la cookie `LENGUARE_SESION` (`HttpOnly`, `SameSite=Lax`). Swagger UI documenta las rutas en `/swagger-ui.html`.
+- API ↔ MySQL: JDBC (MySQL Connector/J) a través de Hibernate y un pool HikariCP, con el usuario `app_lenguare`.
+  - **Todo cambio de datos** es un `CALL` a un procedimiento (`StoredProcedureQuery` de JPA). El backend pasa el id del usuario con sesión como `p_actor`.
+  - **Las lecturas simples** usan repositorios JPA sobre tablas y vistas mapeadas como entidades de solo lectura (`@Immutable`).
+  - **Los errores** de la base (`SIGNAL 45xxx`) se convierten en respuestas HTTP 4xx con el mismo mensaje (sección 4.3).
 
-### 8.3 Vista de modelado
+### 8.3 Vista de despliegue (Docker)
 
-El modelo de datos está en la sección 3. El modelo de clases del backend refleja ese esquema:
+`docker-compose.yml` levanta dos contenedores en una red interna:
+
+| Elemento | Detalle |
+|---|---|
+| `lenguare-db` | Imagen oficial `mysql:8.4`, `utf8mb4` y zona horaria de Bogotá. Puerto 3306 dentro de Docker, publicado como **3307** en el PC para no chocar con un MySQL local. |
+| Scripts de arranque | La carpeta `database/` se monta en `/docker-entrypoint-initdb.d`. La primera vez que se crea el volumen, MySQL ejecuta en orden alfabético `01_esquema`, `02_objetos`, `03_datos` y `04_roles`. |
+| Volumen `lenguare-data` | Guarda `/var/lib/mysql`. Los datos sobreviven a `docker compose down` y a reinicios. `docker compose down -v` borra el volumen y la próxima vez la base se crea de nuevo desde los scripts. |
+| Healthcheck | Cada 5 s intenta `SELECT 1 FROM lenguare.Palabra` como `app_lenguare` por TCP. Solo responde cuando terminaron los cuatro scripts. |
+| `lenguare-api` | Se construye con `backend/Dockerfile` en dos etapas: una imagen de Maven compila el `.jar` y una imagen liviana con Java 21 (JRE) lo ejecuta. Puerto **8080**. |
+| `depends_on: service_healthy` | La API espera a que la base esté sana antes de arrancar. Se conecta a `db:3306`: dentro de la red de Docker, el nombre del servicio funciona como nombre de host. |
+
+Comandos principales:
+
+| Comando | Qué hace |
+|---|---|
+| `docker compose up --build -d` | Compila la API, crea los contenedores y los deja corriendo en segundo plano. |
+| `docker compose ps` | Muestra el estado de los contenedores (`healthy`). |
+| `docker compose logs -f api` | Muestra los mensajes de la API. |
+| `docker compose down` | Apaga y borra los contenedores; conserva los datos. |
+| `docker compose down -v` | También borra el volumen: vuelve a los datos iniciales. |
+| `docker exec -it lenguare-db mysql -uroot -p lenguare` | Abre la consola de MySQL dentro del contenedor. |
+
+### 8.4 Vista de modelado
+
+El modelo de datos está en la sección 3. Las entidades JPA del backend reflejan ese esquema, pero son **de solo lectura** (`@Immutable`, sin métodos para modificar): Hibernate no puede escribir en la base aunque se intente.
 
 ```mermaid
 classDiagram
@@ -481,17 +609,12 @@ classDiagram
         String abreviatura
     }
     class Usuario {
+        <<view vw_usuarios>>
         Integer idUsuario
         String nombre
         String correo
-        String claveHash
         String rol
         LocalDate fechaRegistro
-    }
-    class Historial {
-        Integer idConsulta
-        LocalDateTime fechaHora
-        String terminoBuscado
     }
     class VistaDiccionario {
         <<view>>
@@ -508,24 +631,21 @@ classDiagram
 
     PuebloIndigena "*" --> "1" Lengua : lengua
     Palabra "1" --> "*" Traduccion : traducciones
-    Historial "*" --> "1" Usuario : usuario
-    Historial "*" --> "*" Palabra : palabrasEncontradas
 ```
 
-Las relaciones N:M `Ubicacion`, `Curiosidades`, `Lengua_Palabra` y `Palabra_Cate` no se mapean en las entidades. Así, un `PUT` de la API no puede borrar esos vínculos por accidente. Se leen a través de las vistas y se escriben con los procedimientos almacenados.
+`Usuario` se mapea sobre la vista `vw_usuarios`, no sobre la tabla, para que el backend nunca tenga la contraseña. El historial no tiene entidad: se lee con `sp_historial_usuario` y `sp_resumen_usuario`. Las relaciones N:M no se mapean en las entidades; se leen a través de las vistas y se escriben con los procedimientos.
 
 ## 9. Conclusiones
 
 - Separar **lengua** y **pueblo** permitió representar casos reales: una lengua hablada por varios pueblos (emberá) y pueblos que hoy no hablan su lengua ancestral (muisca, con vitalidad 0 en la lengua y 30 como pueblo).
-- Las tablas intermedias no requieren inserciones manuales: los procedimientos almacenados y el trigger `trg_historial_ai` las mantienen consistentes. Así se evitan vínculos huérfanos o incompletos.
+- **Poner toda la lógica en la base de datos** hace que las reglas se cumplan sin importar quién se conecte: la web, Workbench o una futura app móvil. Los permisos, el cifrado, las validaciones y el traductor están en un solo lugar.
+- El backend quedó delgado y sin permisos de escritura: aunque tuviera un error, no podría saltarse una regla, porque solo puede llamar a procedimientos.
+- Las tablas intermedias no requieren inserciones manuales: los procedimientos y el trigger `trg_historial_ai` las mantienen consistentes, sin vínculos huérfanos.
 - Las transacciones con `ROLLBACK` garantizan que una palabra no quede registrada sin su lengua, su categoría o su traducción.
+- Los códigos `SIGNAL 45xxx` permitieron que cada error de la base llegue al usuario con el código HTTP y el mensaje correctos.
 - Usar `utf8mb4` con una intercalación que ignora tildes fue clave: las lenguas indígenas usan caracteres especiales (ʉ, ꞌ, ɕ, ü), y los usuarios suelen escribir sin tildes.
-- Poner la lógica en la base de datos hizo que el backend fuera delgado: solo traduce HTTP a llamadas SQL. Cualquier otro cliente (Workbench o una app móvil) obtiene las mismas reglas.
-- El sitio web muestra para qué sirve la base de datos:
-  - el buscador usa `sp_buscar_palabra`;
-  - el traductor, `sp_traducir`;
-  - las fichas, `vw_diccionario`;
-  - las tarjetas de lenguas, `vw_estado_lenguas` con `fn_nivel_riesgo`;
-  - la cuenta del usuario, `Historial`, `Consulta` y `fn_tasa_exito_usuario`.
-- El traductor es palabra por palabra. Sirve para aprender vocabulario, pero no maneja gramática: orden de las palabras, conjugaciones ni sufijos.
-- **Limitación:** el vocabulario de prueba proviene de fuentes secundarias. Para un uso real debe validarse con hablantes y con diccionarios especializados de cada comunidad.
+- Docker permite que cualquier integrante o el profesor levante el proyecto completo con un comando y con los mismos datos.
+- **Limitaciones:**
+  - el traductor es palabra por palabra: sirve para aprender vocabulario, pero no maneja el orden de las palabras, las conjugaciones ni los sufijos;
+  - el vocabulario proviene de fuentes secundarias: para un uso real debe validarse con hablantes y con diccionarios de cada comunidad;
+  - el cifrado con SHA-256 y sal es adecuado para el curso, pero en producción se usaría bcrypt o Argon2.
